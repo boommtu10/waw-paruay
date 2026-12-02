@@ -4258,7 +4258,8 @@ function exportCustomerExcel() {
     let row = 0;
 
     // ===== แถวหัวตาราง =====
-    // คอลัมน์: งวด | [เจ้า1] | [เจ้า2] ... | ยอดรวม | (ถ้ามีรางวัล: ยอดถูกรวม | ยอดสุทธิ | ยอดแทงคงเหลือ | แบ่ง % | ยอดชำระจริง)
+    // คอลัมน์: งวด | [เจ้า1] | [เจ้า2] ... | ยอดรวม | (ถ้ามีรางวัล: ยอดถูกรวม | ยอดแทงถูกหัก | ยอดแทงคงเหลือ | แบ่ง % | ยอดชำระจริง)
+    // สมการ: ยอดรวม − ยอดแทงถูกหัก = ยอดแทงคงเหลือ (ยอดแทงถูกหัก คำนวณจาก ยอดรวม − ยอดแทงคงเหลือ เพื่อให้ลงตัวทุกกรณี)
     const HEADER_BG = '1E3A5F'; // navy
     const HEADER_FG = 'FFFFFF';
     const AGENT_BG  = '2D5016'; // dark green
@@ -4273,10 +4274,10 @@ function exportCustomerExcel() {
     });
     setCellVal(ws, row, col, 'ยอดรวม', { bold:true, color:HEADER_FG, bg:HEADER_BG, align:'center', border:true });
     const yodRuamCol = col; col++;
-    let yodThuekCol, yodSutthiCol, yodKhangCol, commCol, actualPayCol;
+    let yodThuekCol, yodDeductCol, yodKhangCol, commCol, actualPayCol;
     if (hasPrizeData) {
       setCellVal(ws, row, col, 'ยอดถูกรวม',       { bold:true, color:'FFFFFF', bg:PRIZE_BG, align:'center', border:true }); yodThuekCol = col; col++;
-      setCellVal(ws, row, col, 'ยอดสุทธิ',         { bold:true, color:'FFFFFF', bg:PRIZE_BG, align:'center', border:true }); yodSutthiCol = col; col++;
+      setCellVal(ws, row, col, 'ยอดแทงถูกหัก',    { bold:true, color:'FFFFFF', bg:PRIZE_BG, align:'center', border:true }); yodDeductCol = col; col++;
       setCellVal(ws, row, col, 'ยอดแทงคงเหลือ',    { bold:true, color:'FFFFFF', bg:PRIZE_BG, align:'center', border:true }); yodKhangCol = col; col++;
       setCellVal(ws, row, col, 'แบ่ง %',           { bold:true, color:'FFFFFF', bg:COMM_BG,  align:'center', border:true }); commCol = col; col++;
       setCellVal(ws, row, col, 'ยอดชำระจริง',      { bold:true, color:'FFFFFF', bg:COMM_BG,  align:'center', border:true }); actualPayCol = col; col++;
@@ -4286,7 +4287,7 @@ function exportCustomerExcel() {
 
     // ===== แถวข้อมูลลูกค้า =====
     const totalByAgent = {}; agentCols.forEach(function(ag){ totalByAgent[ag]=0; });
-    let grandTotal = 0, grandWin = 0, grandNet = 0, grandRemain = 0, grandComm = 0, grandActualPay = 0;
+    let grandTotal = 0, grandWin = 0, grandDeduct = 0, grandRemain = 0, grandComm = 0, grandActualPay = 0;
     const ROW_EVEN = 'F5F5F5';
     const ROW_ODD  = 'FFFFFF';
 
@@ -4309,7 +4310,9 @@ function exportCustomerExcel() {
         if (pr) { custWin += pr.winTotal || 0; custRemain += pr.netTransfer >= 0 ? 0 : Math.abs(pr.netTransfer); }
         else { custRemain += b.total || 0; }
       });
-      const custNet = custWin - custTotal;
+      // ยอดแทงถูกหัก = ยอดรวม − ยอดแทงคงเหลือ (ยอดแทงที่ถูกหักล้างด้วยยอดถูกไปแล้ว)
+      // คำนวณแบบนี้เพื่อให้ ยอดรวม − ยอดแทงถูกหัก = ยอดแทงคงเหลือ ลงตัวทุกกรณี (รวมบิลที่ถูกน้อยกว่ายอดแทง)
+      const custDeduct = custTotal - custRemain;
 
       const bg = idx % 2 === 0 ? ROW_EVEN : ROW_ODD;
       setCellVal(ws, row, 0, custName, { bold:true, bg, border:true, align:'left' });
@@ -4323,7 +4326,7 @@ function exportCustomerExcel() {
       grandTotal += custTotal;
       if (hasPrizeData) {
         setCellVal(ws, row, col, custWin,     { bg, border:true, align:'right', color: custWin > 0 ? '006400' : '000000' }); grandWin += custWin; col++;
-        setCellVal(ws, row, col, custNet,     { bg, border:true, align:'right', color: custNet >= 0 ? '006400' : 'CC0000' }); grandNet += custNet; col++;
+        setCellVal(ws, row, col, custDeduct,  { bg, border:true, align:'right', color: custDeduct < 0 ? 'CC0000' : '000000' }); grandDeduct += custDeduct; col++;
         setCellVal(ws, row, col, custRemain,  { bg, border:true, align:'right', color: custRemain > 0 ? 'CC0000' : '006400' }); grandRemain += custRemain; col++;
         // แบ่ง % (ถ้ามีตัวแทนหักค่าคอมจากยอดลูกค้านี้) — ไม่มีให้เป็น 0
         const custCommDeduct = getCommissionDeductForCustomer(custName) || 0;
@@ -4346,7 +4349,7 @@ function exportCustomerExcel() {
     setCellVal(ws, row, col, grandTotal, { bold:true, color:'FFD700', bg:TOTAL_BG, border:true, align:'right' }); col++;
     if (hasPrizeData) {
       setCellVal(ws, row, col, grandWin,    { bold:true, color:'90EE90', bg:TOTAL_BG, border:true, align:'right' }); col++;
-      setCellVal(ws, row, col, grandNet,    { bold:true, color: grandNet >= 0 ? '90EE90' : 'FF9999', bg:TOTAL_BG, border:true, align:'right' }); col++;
+      setCellVal(ws, row, col, grandDeduct, { bold:true, color: grandDeduct < 0 ? 'FF9999' : HEADER_FG, bg:TOTAL_BG, border:true, align:'right' }); col++;
       setCellVal(ws, row, col, grandRemain, { bold:true, color:'FF9999', bg:TOTAL_BG, border:true, align:'right' }); col++;
       setCellVal(ws, row, col, grandComm,       { bold:true, color:'D9B8FF', bg:TOTAL_BG, border:true, align:'right' }); col++;
       setCellVal(ws, row, col, grandActualPay,  { bold:true, color:'FFD700', bg:TOTAL_BG, border:true, align:'right' }); col++;
@@ -7207,7 +7210,7 @@ function escHtml(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 // 1. นำลิงก์ Web App URL ที่ได้จากการ Deploy มาวางในเครื่องหมายคำพูดด้านล่างนี้
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzU4DTZadsCIqkNrHEMQAG4tSSxmuJLvf0oKzycIi7csIgvlgfMphPNIsgsiihJfrfb/exec";
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz_CXy5oTjRhIhPrxxKKykoi8PJH5pHAypfVlf_HDQrOzrGxPve2m7wPlLxkdMNQRe3/exec";
 
 // 2. สร้างฟังก์ชันใหม่มาแทนที่ระบบเดิมของ Google
 // รองรับทุก pattern: .withSuccessHandler(fn).withFailureHandler(fn).method()
